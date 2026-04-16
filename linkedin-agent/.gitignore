@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+output/research_brief.json
+output/posts.json
+output/images/*.png
