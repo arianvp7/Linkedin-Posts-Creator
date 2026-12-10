@@ -309,8 +309,8 @@ def build_app_html() -> str:
 
     <div class="field-grid-2">
       <div class="field">
-        <label>Competitors (one LinkedIn URL per line)</label>
-        <textarea id="f_competitors" placeholder="https://www.linkedin.com/in/"></textarea>
+        <label>Reference posts (paste CSV/JSON: your LinkedIn export's Shares.csv, or posts you collected yourself)</label>
+        <textarea id="f_competitors" placeholder="author,content,likes,comments,reposts&#10;You,&quot;My post text&quot;,120,14,3"></textarea>
       </div>
       <div class="field">
         <label>Content Pillars (one per line)</label>
@@ -380,7 +380,7 @@ function populateFields(p) {
   document.getElementById('f_audience').value = p.audience || '';
   document.getElementById('f_tone').value = p.tone || 'casual_expert';
   document.getElementById('f_custom_tone').value = p.custom_tone || '';
-  document.getElementById('f_competitors').value = p.competitors || '';
+  document.getElementById('f_competitors').value = p.reference_posts || p.competitors || '';
   document.getElementById('f_pillars').value = p.content_pillars || '';
 }
 
@@ -392,7 +392,7 @@ function saveSettings() {
     audience: document.getElementById('f_audience').value.trim(),
     tone: document.getElementById('f_tone').value,
     custom_tone: document.getElementById('f_custom_tone').value.trim(),
-    competitors: document.getElementById('f_competitors').value.trim(),
+    reference_posts: document.getElementById('f_competitors').value.trim(),
     content_pillars: document.getElementById('f_pillars').value.trim(),
   };
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -450,7 +450,7 @@ function pollStatus() {
 function stepLabel(s) {
   return {
     idle: 'Starting…',
-    research: 'Step 1 / 3 — Researching competitor content…',
+    research: 'Step 1 / 3 — Analysing reference posts and trends…',
     writing: 'Step 2 / 3 — Writing posts with Gemini…',
     images: 'Step 3 / 3 — Generating images…',
     done: 'Done!',
@@ -627,7 +627,7 @@ function esc(s) {
       audience: "Founders, marketers, and tech professionals interested in AI tools",
       tone: "casual_expert",
       custom_tone: "",
-      competitors: "",
+      reference_posts: "",
       content_pillars: "AI tools & automation\\nMarketing strategy\\nBuilding in public\\nCognitive science & learning"
     };
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));

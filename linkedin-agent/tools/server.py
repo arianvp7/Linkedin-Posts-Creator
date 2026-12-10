@@ -24,14 +24,10 @@ def _run_pipeline(config: dict) -> None:
         _update_state(status="running", step="research", error=None)
 
         from tools.research import run_research
-        competitors_raw = config.get("competitors", "")
-        if isinstance(competitors_raw, str):
-            competitor_urls = [u.strip() for u in competitors_raw.splitlines() if u.strip()]
-        else:
-            competitor_urls = competitors_raw
+        reference_posts = config.get("reference_posts", "")
 
         topic = config.get("topic", "")
-        research_brief = run_research(competitor_urls, topic)
+        research_brief = run_research(reference_posts, topic)
 
         _update_state(step="writing")
 
