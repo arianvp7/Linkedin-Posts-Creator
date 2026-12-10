@@ -1,15 +1,15 @@
 # LinkedIn Agent — AI-Powered Post Generation System
-A fully autonomous, research-driven LinkedIn content pipeline. Competitor scraping, trend analysis, post writing, and image generation — orchestrated through Gemini AI, Apify, and a local dashboard you run with one command.
+A fully autonomous, research-driven LinkedIn content pipeline. Reference-post analysis, trend research, post writing, and image generation — orchestrated through Gemini AI and a local dashboard you run with one command.
 
 ---
 
 ## Overview
 
-This repository is a self-contained content engine for LinkedIn. Rather than writing posts from scratch or guessing what performs, every workflow in this system is research-first — scraping real competitor data, grounding analysis with live Google Search, and producing publish-ready posts calibrated to what's actually working in your space.
+This repository is a self-contained content engine for LinkedIn. Rather than writing posts from scratch or guessing what performs, every workflow in this system is research-first — starting from reference posts you supply, grounding analysis with live Google Search, and producing publish-ready posts calibrated to what's actually working in your space.
 
 The system handles:
 
-- Competitor LinkedIn profile scraping and engagement analysis
+- Engagement analysis of reference posts you supply (your own LinkedIn data export, or a CSV/JSON you compile) — no scraping
 - Trend research with Gemini + Google Search grounding
 - Post writing across 6 formats with profile-aware tone
 - Realistic AI-generated images (scene and billboard styles)
@@ -31,7 +31,7 @@ Everything is profile-governed at runtime — tone, audience, content pillars, a
     │     research.py      │       │      writer.py        │
     │   Research Agent     │       │    Writing Agent      │
     │                      │       │                       │
-    │  • Apify scraping    │       │  • 6 post formats     │
+    │  • reference posts   │       │  • 6 post formats     │
     │  • Engagement sort   │       │  • Profile-aware tone │
     │  • Gemini grounding  │       │  • Scheduling logic   │
     │  • Google Search     │       │  • Rationale + notes  │
@@ -66,7 +66,7 @@ Everything is profile-governed at runtime — tone, audience, content pillars, a
 
 | Step | Module | What it does |
 |------|--------|-------------|
-| 1 — Research | `research.py` | Scrapes competitor profiles via Apify, sorts by engagement, runs Gemini grounding with Google Search |
+| 1 — Research | `research.py` | Reads user-supplied reference posts, sorts by engagement, runs Gemini grounding with Google Search |
 | 2 — Write | `writer.py` | Generates posts using profile context, research brief, and trend analysis |
 | 3 — Images | `images.py` | Generates a realistic photo per post — alternates scene and billboard styles |
 | 4 — Serve | `server.py` + `app.py` | Renders results in the dashboard with copy and download buttons |
@@ -94,7 +94,7 @@ Everything is profile-governed at runtime — tone, audience, content pillars, a
 ## Tools
 
 ### `research.py`
-Scrapes competitor LinkedIn profiles via the Apify `supreme_coder/linkedin-profile-scraper` actor. Polls until the run succeeds, extracts posts, sorts by engagement score (`likes + comments × 3`). Then calls Gemini with Google Search grounding to produce a structured research brief: top hooks, best formats, trending topics, tone insights, and key takeaways. Falls back gracefully when no competitor URLs are provided.
+Reads reference posts you paste into the dashboard as CSV or JSON (`tools/post_sources.py`): your own LinkedIn data export's `Shares.csv` (Settings & Privacy → Data privacy → Get a copy of your data), or a file you compile yourself. Column names are matched loosely (`text`/`content`, `reactions`/`likes`, `1.2K` counts…). Posts are sorted by engagement score (`likes + comments × 3`). Nothing is scraped: LinkedIn's User Agreement prohibits scraping, and its official post APIs require partner approval. Then calls Gemini with Google Search grounding to produce a structured research brief: top hooks, best formats, trending topics, tone insights, and key takeaways. Falls back gracefully when no reference posts are provided.
 
 ### `writer.py`
 Generates LinkedIn posts using the research brief, user profile, and topic. Supports 5 tone presets (`thought_leader`, `casual_expert`, `educational`, `corporate`, `motivational`) or a custom tone string. Each post includes day, time, format, hook, body, CTA, hashtags, rationale, and competitor note. Uses a model cascade with retry logic — tries `gemini-1.5-flash` → `gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-1.5-flash-8b` on quota/overload errors.
@@ -117,14 +117,15 @@ Entry point. Adds project root to `sys.path`, ensures output directories exist, 
 
 ```
 linkedin-agent/
-├── .env                        # GEMINI_API_KEY, APIFY_API_KEY
+├── .env                        # GEMINI_API_KEY
 ├── .env.example                # Key template
 ├── .gitignore
 ├── requirements.txt            # google-genai, httpx, python-dotenv, Pillow, pyyaml
 │
 ├── tools/
 │   ├── __init__.py
-│   ├── research.py             # Apify scraping + Gemini grounding
+│   ├── post_sources.py         # parse user-supplied reference posts (CSV/JSON)
+│   ├── research.py             # Gemini grounding over reference posts
 │   ├── writer.py               # Post generation (model cascade + retry)
 │   ├── images.py               # Image generation (API + PIL fallback)
 │   ├── server.py               # Local HTTP server — 5 routes
@@ -132,7 +133,7 @@ linkedin-agent/
 │   └── run.py                  # Entry point — starts server + opens browser
 │
 └── output/
-    ├── research_brief.json     # Competitor data + trends analysis
+    ├── research_brief.json     # Reference posts + trends analysis
     ├── posts.json              # Generated post objects
     ├── images_manifest.json    # Image filename list
     └── images/
@@ -159,22 +160,30 @@ python3 tools/run.py
 
 ## API Keys
 
-Both go in `.env` at the project root:
+One key goes in `.env` at the project root:
 
 ```
 GEMINI_API_KEY=your-google-ai-studio-key
-APIFY_API_KEY=your-apify-key
 ```
 
-Get them at:
+Get it at:
 - Gemini: https://ai.google.dev/
-- Apify: https://apify.com/
+
+## Tests
+
+```bash
+cd linkedin-agent
+pip install -r requirements.txt pytest
+python -m pytest -q tests
+```
+
+7 offline tests (no API keys, no network): LinkedIn-export and hand-made CSV/JSON parsing, count formats like `1.2K`, engagement sorting, and a check that no scraper code remains. Gemini is mocked.
 
 ---
 
 ## Key Design Decisions
 
-**Research before writing.** Every generation starts with live data — competitor engagement scores and Google-grounded trend analysis. Posts are calibrated to what's actually working, not what sounds good in isolation.
+**Research before writing.** Every generation starts with live data — engagement scores from your reference posts and Google-grounded trend analysis. Posts are calibrated to what's actually working, not what sounds good in isolation.
 
 **Profile is runtime context.** Name, role, industry, audience, tone, and content pillars are never hardcoded. They're loaded from `localStorage` at generate time, making the system immediately usable for any creator on any topic.
 
@@ -193,7 +202,7 @@ Get them at:
 | AI — Text | Gemini 2.5 Flash / 2.0 Flash / 1.5 Flash (Google AI Studio) |
 | AI — Images | Gemini 2.5 Flash Image · Imagen 4 · PIL fallback |
 | AI — Grounding | Google Search via Gemini `types.Tool(google_search=...)` |
-| Scraping | Apify `supreme_coder/linkedin-profile-scraper` |
+| Reference data | User-supplied CSV/JSON (LinkedIn data export or hand-compiled); no scraping |
 | HTTP Client | httpx |
 | Image Processing | Pillow |
 | Server | Python `http.server` (stdlib) |

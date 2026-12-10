@@ -5,22 +5,15 @@ import time
 import os
 from pathlib import Path
 
-import httpx
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from tools.post_sources import parse_text
+
 
 def _load_env() -> None:
     load_dotenv(Path(__file__).parent.parent / ".env")
-
-
-def _apify_token() -> str:
-    _load_env()
-    token = os.environ.get("APIFY_API_KEY", "")
-    if not token:
-        raise ValueError("APIFY_API_KEY not set in .env")
-    return token
 
 
 def _gemini_client() -> genai.Client:
@@ -82,69 +75,6 @@ def _gemini_with_retry(client: genai.Client, model: str, contents: str, config: 
     )
 
 
-def scrape_linkedin_profiles(urls: list[str]) -> list[dict]:
-    """Scrape LinkedIn profiles via Apify and return sorted posts."""
-    token = _apify_token()
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-
-    payload = {"urls": [{"url": u} for u in urls]}
-    with httpx.Client(timeout=30) as client:
-        resp = client.post(
-            "https://api.apify.com/v2/acts/supreme_coder~linkedin-profile-scraper/runs",
-            headers=headers,
-            json=payload,
-        )
-        resp.raise_for_status()
-        run_data = resp.json()
-
-    run_id = run_data["data"]["id"]
-    dataset_id = run_data["data"]["defaultDatasetId"]
-
-    with httpx.Client(timeout=30) as client:
-        for _ in range(120):
-            time.sleep(5)
-            status_resp = client.get(
-                f"https://api.apify.com/v2/actor-runs/{run_id}",
-                headers=headers,
-            )
-            status_resp.raise_for_status()
-            status = status_resp.json()["data"]["status"]
-            if status == "SUCCEEDED":
-                break
-            if status in ("FAILED", "ABORTED", "TIMED-OUT"):
-                raise RuntimeError(f"Apify run {status}")
-
-        items_resp = client.get(
-            f"https://api.apify.com/v2/datasets/{dataset_id}/items",
-            headers=headers,
-        )
-        items_resp.raise_for_status()
-        items = items_resp.json()
-
-    posts = []
-    for item in items:
-        author = item.get("fullName") or item.get("name", "Unknown")
-        headline = item.get("headline", "")
-        for post in item.get("posts", []):
-            content = (post.get("text") or "")[:500]
-            likes = post.get("numLikes", 0) or 0
-            comments = post.get("numComments", 0) or 0
-            reposts = post.get("numShares", 0) or 0
-            posts.append({
-                "author": author,
-                "headline": headline,
-                "content": content,
-                "likes": likes,
-                "comments": comments,
-                "reposts": reposts,
-                "date": post.get("date", ""),
-                "engagement": likes + comments * 3,
-            })
-
-    posts.sort(key=lambda p: p["engagement"], reverse=True)
-    return posts
-
-
 def research_trends(posts: list[dict], topic: str) -> dict:
     """Use Gemini with Google Search grounding to analyze trends."""
     client = _gemini_client()
@@ -158,7 +88,7 @@ def research_trends(posts: list[dict], topic: str) -> dict:
     )
 
     if top_posts:
-        competitor_section = f"""Here are the top {len(top_posts)} competitor posts sorted by engagement:
+        competitor_section = f"""Here are the top {len(top_posts)} reference posts sorted by engagement:
 
 {posts_text}
 
@@ -217,15 +147,19 @@ Return ONLY valid JSON. No markdown fences. No explanation outside the JSON."""
     return trends
 
 
-def run_research(competitor_urls: list[str], topic: str) -> dict:
-    """Full research pipeline: scrape + ground. Returns research_brief dict."""
+def run_research(reference_posts: str | list[dict], topic: str) -> dict:
+    """Research pipeline: user-supplied reference posts + grounded trends.
+
+    ``reference_posts`` is pasted CSV/JSON text or an already-parsed list
+    (see tools/post_sources.py). Nothing is scraped from LinkedIn.
+    """
     output_dir = Path(__file__).parent.parent / "output"
     output_dir.mkdir(exist_ok=True)
 
-    if competitor_urls:
-        posts = scrape_linkedin_profiles(competitor_urls)
+    if isinstance(reference_posts, str):
+        posts = parse_text(reference_posts)
     else:
-        posts = []
+        posts = list(reference_posts or [])
 
     trends = research_trends(posts, topic)
 
